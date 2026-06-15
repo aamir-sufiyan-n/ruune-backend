@@ -1,44 +1,137 @@
 package config
 
 import (
+	"fmt"
 	"log"
 	"os"
+	"time"
 
-	"github.com/joho/godotenv"
+	"github.com/spf13/viper"
 )
 
+type ServerConfig struct {
+	HTTPAddr     string        `mapstructure:"http_addr"`
+	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
+	WriteTimeout time.Duration `mapstructure:"write_timeout"`
+	IdleTimeout  time.Duration `mapstructure:"idle_timeout"`
+}
+
+type DatabaseConfig struct {
+	User     string
+	Password string
+	Host     string
+	Port     string
+	Name     string
+
+	MaxOpenConns    int           `mapstructure:"max_open_conns"`
+	MinOpenConns    int           `mapstructure:"min_open_conns"`
+	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
+	MaxConnLifetime time.Duration `mapstructure:"max_conn_lifetime"`
+	MaxIdleTime     time.Duration `mapstructure:"max_idle_time"`
+
+	DSN string
+}
+
+type RedisConfig struct {
+	Addr string `mapstructure:"addr"`
+	Password string `mapstructure:"password"`
+}
+
+
+type LogConfig struct {
+	Level      string `mapstructure:"level"`
+	File       string `mapstructure:"file"`
+	MaxSizeMB  int    `mapstructure:"max_size_mb"`
+	MaxBackups int    `mapstructure:"max_backups"`
+	MaxAgeDays int    `mapstructure:"max_age_days"`
+}
+
+type JwtConfig struct {
+	AccessExpiryMinutes int    `mapstructure:"access_expiry_minutes"`
+	RefreshExpiryHours  int    `mapstructure:"refresh_expiry_hours"`
+	AccessTokenSecret   string `mapstructure:"access_token_secret"`
+	RefreshTokenSecret  string `mapstructure:"refresh_token_secret"`
+	Environment         string `mapstructure:"environment"`
+	FrontendURL         string `mapstructure:"frontend_url"`
+}
+
 type Config struct {
-	Port string
-
-	DBHost     string
-	DBPort     string
-	DBName     string
-	DBUser     string
-	DBPassword string
+	Core     ServerConfig   `mapstructure:"core"`
+	Gateway  ServerConfig   `mapstructure:"gateway"`
+	Log      LogConfig      `mapstructure:"log"`
+	Database DatabaseConfig `mapstructure:"database"`
+	Redis    RedisConfig    `mapstructure:"redis"`
+	Jwt     JwtConfig   `mapstructure:"jwt"`
 }
 
-var App *Config
+func LoadConfig() (*Config, error) {
 
-func Load() {
-	err := godotenv.Load()
-    if err!=nil{
-		log.Println("no .env file found, reading from environment")
-     }
-	App=&Config{
-		Port: getEnv("PORT","8080"),
-
-		DBPort: getEnv("DB_PORT","5432"),
-		DBHost: getEnv("DB_HOST","localhost"),
-		DBName: getEnv("DB_NAME","ruune"),
-		DBUser: getEnv("DB_USER","postgres"),
-		DBPassword: getEnv("DB_PASSWORD",""),
-		
+	yamlPath := os.Getenv("CONFIG_PATH")
+	if yamlPath == "" {
+		return nil, fmt.Errorf("CONFIG_PATH env var is required")
 	}
+
+	v := viper.New()
+	v.SetConfigFile(yamlPath)
+	v.AutomaticEnv()
+
+	v.BindEnv("database.user", "DB_USER")
+	v.BindEnv("database.password", "DB_PASSWORD")
+	v.BindEnv("database.host", "DB_HOST")
+	v.BindEnv("database.port", "DB_PORT")
+	v.BindEnv("database.name", "DB_NAME")
+
+	v.BindEnv("redis.addr", "REDIS_ADDR")
+	v.BindEnv("redis.password","REDIS_PASSWORD")
+
+	v.BindEnv("jwt.access_token_secret", "ACCESS_SECRET")
+	v.BindEnv("jwt.refresh_token_secret", "REFRESH_SECRET")
+
+	if err := v.ReadInConfig(); err != nil {
+		return nil, fmt.Errorf("failed to read config file: %w", err)
+	}
+
+	var cfg Config
+	if err := v.Unmarshal(&cfg); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
+	}
+
+	cfg.Database.DSN = fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable",
+		cfg.Database.User,
+		cfg.Database.Password,
+		cfg.Database.Host,
+		cfg.Database.Port,
+		cfg.Database.Name,
+	)
+
+	if err := validate(&cfg); err != nil {
+		return nil, err
+	}
+
+	log.Println("Loaded all configs ✅")
+	return &cfg, nil
 }
 
-func getEnv(key, fallBack string)string{
-	if value:=os.Getenv(key); value!=""{
-		return value
+func validate(cfg *Config) error {
+	rules := []struct {
+		value string
+		name  string
+	}{
+		{cfg.Database.User,     "DB_USER"},
+		{cfg.Database.Password, "DB_PASSWORD"},
+		{cfg.Database.Host,     "DB_HOST"},
+		{cfg.Database.Name,     "DB_NAME"},
+		{cfg.Database.Port,     "DB_PORT"},
+		{cfg.Redis.Addr,        "REDIS_ADDR"},
+		// {cfg.Redis.Password,        "REDIS_PASSWORD"},
+		{cfg.Jwt.AccessTokenSecret, "ACCESS_SECRET"},
+		{cfg.Jwt.RefreshTokenSecret, "REFRESH_SECRET"},
 	}
-	return fallBack
+
+	for _, rule := range rules {
+		if rule.value == "" {
+			return fmt.Errorf("required config missing: %s", rule.name)
+		}
+	}
+	return nil
 }
