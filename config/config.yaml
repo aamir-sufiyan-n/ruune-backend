@@ -38,3 +38,13 @@ jwt:
 rate_limit:
   requests_per_minute: 100
   burst: 20
+
+#otp
+
+otp:
+  expiry_minutes: 10
+  max_attempts: 10
+  resend_cooldown_seconds: 30
+  max_otp_requests: 5
+
+

@@ -13,7 +13,6 @@ import (
 type TokenPayload struct {
 	UserID      string
 	Role        string
-	WorkSpaceID string
 	Version     int64
 	IsOnboarded bool
 }
@@ -26,7 +25,6 @@ type TokenPair struct {
 
 type AccessClaims struct {
 	UserID      string `json:"uid"`
-	WorkspaceID string `json:"wid"`
 	Role        string `json:"role"`
 	Version     int64  `json:"ver"`
 	IsOnboarded bool   `json:"onboarded"`
@@ -55,7 +53,6 @@ func GenerateTokenPair(payload TokenPayload, cfg Config) (*TokenPair, error) {
 		UserID:      payload.UserID,
 		Role:        payload.Role,
 		Version:     payload.Version,
-		WorkspaceID: payload.WorkSpaceID,
 		IsOnboarded: payload.IsOnboarded,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(accesExpiry)),

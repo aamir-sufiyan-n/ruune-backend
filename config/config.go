@@ -37,6 +37,13 @@ type RedisConfig struct {
 	Password string `mapstructure:"password"`
 }
 
+type OTPConfig struct{
+	ExpiryMinutes   int `mapstructure:"expiry_minutes"`
+    MaxAttempts     int `mapstructure:"max_attempts"`
+    ResendCooldownSeconds   int `mapstructure:"resend_cooldown_seconds"`
+    MaxOTPRequests  int `mapstructure:"max_otp_requests"`
+}
+
 
 type LogConfig struct {
 	Level      string `mapstructure:"level"`
@@ -62,6 +69,7 @@ type Config struct {
 	Database DatabaseConfig `mapstructure:"database"`
 	Redis    RedisConfig    `mapstructure:"redis"`
 	Jwt     JwtConfig   `mapstructure:"jwt"`
+	OTP OTPConfig `mapstructure:"otp"`
 }
 
 func LoadConfig() (*Config, error) {
